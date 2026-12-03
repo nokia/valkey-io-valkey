@@ -1365,6 +1365,7 @@ start_server {tags {"introspection"}} {
             oom-score-adj
             oom-score-adj-values
             enable-protected-configs
+            persist-auth-configs
             enable-debug-command
             enable-module-command
             dbfilename
@@ -2109,6 +2110,106 @@ test {CONFIG REWRITE keeps a replicaof host with a newline on one line} {
         restart_server 0 true false
 
         assert_equal [lindex [r config get replicaof] 1] "$host 1"
+    }
+} {} {external:skip}
+
+test {CONFIG REWRITE persists auth configs when persist-auth-configs is yes} {
+    start_server {tags {"introspection"}} {
+        assert_equal [lindex [r config get persist-auth-configs] 1] yes
+        r config set primaryuser user1
+        r config set primaryauth pass1
+        r config set tls-key-file-pass tlspass1
+        r config set tls-alt-key-file-pass altpass1
+
+        r config rewrite
+        restart_server 0 true false
+
+        assert_equal [lindex [r config get primaryuser] 1] user1
+        assert_equal [lindex [r config get primaryauth] 1] pass1
+        assert_equal [lindex [r config get tls-key-file-pass] 1] tlspass1
+        assert_equal [lindex [r config get tls-alt-key-file-pass] 1] altpass1
+    }
+} {} {external:skip}
+
+test {persist-auth-configs no keeps the startup auth configs in the file} {
+    start_server {tags {"introspection"} overrides {persist-auth-configs no primaryuser user0 primaryauth pass0}} {
+        assert_equal [lindex [r config get persist-auth-configs] 1] no
+        r config set primaryuser user1
+        r config set primaryauth pass1
+        r config set tls-key-file-pass tlspass1
+        r config set tls-alt-key-file-pass altpass1
+
+        r config rewrite
+        r debug config-rewrite-force-all
+        restart_server 0 true false
+
+        assert_equal [lindex [r config get primaryuser] 1] user0
+        assert_equal [lindex [r config get primaryauth] 1] pass0
+        assert_equal [lindex [r config get tls-key-file-pass] 1] ""
+        assert_equal [lindex [r config get tls-alt-key-file-pass] 1] ""
+    }
+} {} {external:skip}
+
+test {persist-auth-configs no does not append auth configs to the file} {
+    start_server {tags {"introspection"} overrides {persist-auth-configs no}} {
+        r config set primaryuser user1
+        r config set primaryauth pass1
+
+        r config rewrite
+        r debug config-rewrite-force-all
+        restart_server 0 true false
+
+        assert_equal [lindex [r config get primaryuser] 1] ""
+        assert_equal [lindex [r config get primaryauth] 1] ""
+    }
+} {} {external:skip}
+
+test {persist-auth-configs if-present replaces the auth configs already in the file} {
+    start_server {tags {"introspection"} overrides {persist-auth-configs if-present primaryuser user0 primaryauth pass0}} {
+        r config set primaryuser user1
+        r config set primaryauth pass1
+
+        r config rewrite
+        restart_server 0 true false
+
+        assert_equal [lindex [r config get primaryuser] 1] user1
+        assert_equal [lindex [r config get primaryauth] 1] pass1
+    }
+} {} {external:skip}
+
+test {persist-auth-configs if-present keeps the file line when the auth config is cleared} {
+    start_server {tags {"introspection"} overrides {persist-auth-configs if-present primaryauth pass0}} {
+        r config set primaryauth ""
+
+        r config rewrite
+        restart_server 0 true false
+
+        assert_equal [lindex [r config get primaryauth] 1] pass0
+    }
+} {} {external:skip}
+
+test {persist-auth-configs if-present does not append auth configs missing from the file} {
+    start_server {tags {"introspection"} overrides {persist-auth-configs if-present}} {
+        r config set primaryuser user1
+        r config set primaryauth pass1
+        r config set tls-key-file-pass tlspass1
+        r config set tls-alt-key-file-pass altpass1
+
+        r config rewrite
+        r debug config-rewrite-force-all
+        restart_server 0 true false
+
+        assert_equal [lindex [r config get primaryuser] 1] ""
+        assert_equal [lindex [r config get primaryauth] 1] ""
+        assert_equal [lindex [r config get tls-key-file-pass] 1] ""
+        assert_equal [lindex [r config get tls-alt-key-file-pass] 1] ""
+    }
+} {} {external:skip}
+
+test {persist-auth-configs is immutable} {
+    start_server {tags {"introspection"} overrides {persist-auth-configs if-present}} {
+        assert_equal [lindex [r config get persist-auth-configs] 1] if-present
+        assert_error {*can't set immutable config*} {r config set persist-auth-configs no}
     }
 } {} {external:skip}
 

@@ -2106,14 +2106,14 @@ void rewriteConfigSentinelOption(struct rewriteConfigState *state) {
         }
 
         /* sentinel auth-pass & auth-user */
-        if (primary->auth_pass) {
+        if (primary->auth_pass && rewriteConfigAuthOptionAllowed(state, "sentinel auth-pass", primary->auth_pass != NULL)) {
             line = sdscatprintf(sdsempty(), "sentinel auth-pass %s ", primary->name);
             line = sdscatrepr(line, primary->auth_pass, sdslen(primary->auth_pass));
             rewriteConfigRewriteLine(state, "sentinel auth-pass", line, 1);
             /* rewriteConfigMarkAsProcessed is handled after the loop */
         }
 
-        if (primary->auth_user) {
+        if (primary->auth_user && rewriteConfigAuthOptionAllowed(state, "sentinel auth-user", primary->auth_user != NULL)) {
             line = sdscatprintf(sdsempty(), "sentinel auth-user %s ", primary->name);
             line = sdscatrepr(line, primary->auth_user, sdslen(primary->auth_user));
             rewriteConfigRewriteLine(state, "sentinel auth-user", line, 1);
@@ -2218,19 +2218,23 @@ void rewriteConfigSentinelOption(struct rewriteConfigState *state) {
 
     /* sentinel sentinel-user. */
     if (sentinel.sentinel_auth_user) {
-        line = sdsnew("sentinel sentinel-user ");
-        line = sdscatrepr(line, sentinel.sentinel_auth_user, sdslen(sentinel.sentinel_auth_user));
-        rewriteConfigRewriteLine(state, "sentinel sentinel-user", line, 1);
-    } else {
+        if (rewriteConfigAuthOptionAllowed(state, "sentinel sentinel-user", 1)) {
+            line = sdsnew("sentinel sentinel-user ");
+            line = sdscatrepr(line, sentinel.sentinel_auth_user, sdslen(sentinel.sentinel_auth_user));
+            rewriteConfigRewriteLine(state, "sentinel sentinel-user", line, 1);
+        }
+    } else if (rewriteConfigAuthOptionAllowed(state, "sentinel sentinel-user", 0)) {
         rewriteConfigMarkAsProcessed(state, "sentinel sentinel-user");
     }
 
     /* sentinel sentinel-pass. */
     if (sentinel.sentinel_auth_pass) {
-        line = sdsnew("sentinel sentinel-pass ");
-        line = sdscatrepr(line, sentinel.sentinel_auth_pass, sdslen(sentinel.sentinel_auth_pass));
-        rewriteConfigRewriteLine(state, "sentinel sentinel-pass", line, 1);
-    } else {
+        if (rewriteConfigAuthOptionAllowed(state, "sentinel sentinel-pass", 1)) {
+            line = sdsnew("sentinel sentinel-pass ");
+            line = sdscatrepr(line, sentinel.sentinel_auth_pass, sdslen(sentinel.sentinel_auth_pass));
+            rewriteConfigRewriteLine(state, "sentinel sentinel-pass", line, 1);
+        }
+    } else if (rewriteConfigAuthOptionAllowed(state, "sentinel sentinel-pass", 0)) {
         rewriteConfigMarkAsProcessed(state, "sentinel sentinel-pass");
     }
 
@@ -2247,8 +2251,10 @@ void rewriteConfigSentinelOption(struct rewriteConfigState *state) {
     rewriteConfigMarkAsProcessed(state, "sentinel parallel-syncs");
     rewriteConfigMarkAsProcessed(state, "sentinel notification-script");
     rewriteConfigMarkAsProcessed(state, "sentinel client-reconfig-script");
-    rewriteConfigMarkAsProcessed(state, "sentinel auth-pass");
-    rewriteConfigMarkAsProcessed(state, "sentinel auth-user");
+    if (rewriteConfigAuthOptionAllowed(state, "sentinel auth-pass", 0))
+        rewriteConfigMarkAsProcessed(state, "sentinel auth-pass");
+    if (rewriteConfigAuthOptionAllowed(state, "sentinel auth-user", 0))
+        rewriteConfigMarkAsProcessed(state, "sentinel auth-user");
     rewriteConfigMarkAsProcessed(state, "sentinel config-epoch");
     rewriteConfigMarkAsProcessed(state, "sentinel leader-epoch");
     rewriteConfigMarkAsProcessed(state, "sentinel known-replica");
